@@ -56,7 +56,7 @@ end
 fun serverRequiresCertificatePair()
     var missingBoth = false
     try
-        TLS(null, null, true)
+        TLS(null, true)
     except InvalidArgException e
         missingBoth = true
     end
@@ -64,7 +64,7 @@ fun serverRequiresCertificatePair()
 
     var missingKey = false
     try
-        TLS({"cert": CERT}, null, true)
+        TLS({"cert": CERT}, true)
     except InvalidArgException e
         missingKey = true
     end
@@ -503,7 +503,7 @@ end
 
 @test
 fun writeAfterShutdownFailsSynchronously()
-    var server = TLS({"cert": CERT, "key": KEY})
+    var server = TLS({"cert": CERT, "key": KEY}, true)
     server.bind("0.0.0.0", PORT)
     server.listen(fun(client, status)
         assert(status == 0)

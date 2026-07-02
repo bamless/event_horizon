@@ -16,7 +16,7 @@ fun withTCPServer(port, onClient)
 end
 
 fun withTLSServer(port, cert, key, onClient)
-    var server = TLS({"cert": cert, "key": key})
+    var server = TLS({"cert": cert, "key": key}, true)
     server.bind("0.0.0.0", port)
     server.listen(fun(client, status)
         if status < 0

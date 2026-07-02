@@ -121,6 +121,7 @@ static JStarNativeReg registry[] = {
     JSR_REGMETH(TLS, shutdown, TLS_shutdown)
     JSR_REGMETH(TLS, _startServerHandshake, TLS_startServerHandshake)
     JSR_REGFUNC(uvTLS, uvTLS)
+    JSR_REGFUNC(uvTLSAccept, uvTLSAccept)
 
     JSR_REGEND
 };

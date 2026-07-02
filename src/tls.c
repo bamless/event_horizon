@@ -49,22 +49,7 @@ typedef enum TLSState {
     TLS_STATE_FATAL,
 } TLSState;
 
-// Keep struct and typedef name consistent with libuv.
-typedef struct uv_tls_s {
-    uv_tcp_t tcp;
-
-    // mbedTLS contexts are initialized in uvTLS() and released with the J*
-    // userdata. Closing the libuv handle only ends I/O; the userdata still owns
-    // the TLS configuration until the VM collects it.
-    //
-    // TODO: Only `ssl` is genuinely per-connection. The config (`conf`), the
-    // parsed certificates/key (`caCert`, `ownCert`, `pk`) and the RNG/entropy
-    // contexts are derived solely from the TLS options and are identical for
-    // every connection sharing those options. Today each handle re-parses the
-    // cert/key files and re-seeds the RNG -- notably once per accepted server
-    // client. These should live in a shared, refcounted config object (keyed by
-    // the options) that all handles point at, leaving only `ssl` here.
-    mbedtls_ssl_context ssl;
+typedef struct TLSSharedCtx {
     mbedtls_ssl_config conf;
     mbedtls_x509_crt caCert;
     mbedtls_x509_crt ownCert;
@@ -73,6 +58,15 @@ typedef struct uv_tls_s {
     mbedtls_ctr_drbg_context ctrDrbg;
     mbedtls_entropy_context entropy;
 #endif
+    int refCount;
+} TLSSharedCtx;
+
+// Keep struct and typedef name consistent with libuv.
+typedef struct uv_tls_s {
+    uv_tcp_t tcp;
+
+    mbedtls_ssl_context ssl;
+    TLSSharedCtx* shared;
 
     TLSState state;
 
@@ -115,20 +109,27 @@ static void freeWriteQueue(uv_tls_t* tls) {
     tls->writeTail = NULL;
 }
 
+static void tlsSharedCtxUnref(TLSSharedCtx* shared) {
+    if(!shared || --shared->refCount > 0) return;
+
+    mbedtls_ssl_config_free(&shared->conf);
+    mbedtls_x509_crt_free(&shared->caCert);
+    mbedtls_x509_crt_free(&shared->ownCert);
+    mbedtls_pk_free(&shared->pk);
+#if MBEDTLS_VERSION_NUMBER < 0x04000000
+    mbedtls_ctr_drbg_free(&shared->ctrDrbg);
+    mbedtls_entropy_free(&shared->entropy);
+#endif
+    free(shared);
+}
+
 static void freeTLSHandle(void* data) {
     uv_tls_t* tls = data;
     freeWriteQueue(tls);
     ringBufFree(&tls->cipherIn);
     ringBufFree(&tls->cipherOut);
     mbedtls_ssl_free(&tls->ssl);
-    mbedtls_ssl_config_free(&tls->conf);
-    mbedtls_x509_crt_free(&tls->caCert);
-    mbedtls_x509_crt_free(&tls->ownCert);
-    mbedtls_pk_free(&tls->pk);
-#if MBEDTLS_VERSION_NUMBER < 0x04000000
-    mbedtls_ctr_drbg_free(&tls->ctrDrbg);
-    mbedtls_entropy_free(&tls->entropy);
-#endif
+    tlsSharedCtxUnref(tls->shared);
     free(tls->tcp.data);
 }
 
@@ -1006,14 +1007,19 @@ bool uvTLS(JStarVM* vm) {
 
     uv_tls_t* tls = pushTLSHandle(vm);
 
+    TLSSharedCtx* shared = malloc(sizeof(*shared));
+    JSR_ASSERT(shared, "Out of memory");
+    shared->refCount = 1;
+    tls->shared = shared;
+
     mbedtls_ssl_init(&tls->ssl);
-    mbedtls_ssl_config_init(&tls->conf);
-    mbedtls_x509_crt_init(&tls->caCert);
-    mbedtls_x509_crt_init(&tls->ownCert);
-    mbedtls_pk_init(&tls->pk);
+    mbedtls_ssl_config_init(&shared->conf);
+    mbedtls_x509_crt_init(&shared->caCert);
+    mbedtls_x509_crt_init(&shared->ownCert);
+    mbedtls_pk_init(&shared->pk);
 #if MBEDTLS_VERSION_NUMBER < 0x04000000
-    mbedtls_ctr_drbg_init(&tls->ctrDrbg);
-    mbedtls_entropy_init(&tls->entropy);
+    mbedtls_ctr_drbg_init(&shared->ctrDrbg);
+    mbedtls_entropy_init(&shared->entropy);
 #endif
 
     tls->state = TLS_STATE_HANDSHAKING;
@@ -1033,7 +1039,8 @@ bool uvTLS(JStarVM* vm) {
     uv_handle_set_data((uv_handle_t*)tls, meta);
 
 #if MBEDTLS_VERSION_NUMBER < 0x04000000
-    tlsStatus = mbedtls_ctr_drbg_seed(&tls->ctrDrbg, mbedtls_entropy_func, &tls->entropy, NULL, 0);
+    tlsStatus = mbedtls_ctr_drbg_seed(&shared->ctrDrbg, mbedtls_entropy_func, &shared->entropy,
+                                      NULL, 0);
     if(tlsStatus != 0) goto tlsError;
 #else
     psa_status_t psaRet = psa_crypto_init();
@@ -1044,39 +1051,39 @@ bool uvTLS(JStarVM* vm) {
 #endif
 
     int endpoint = isServer ? MBEDTLS_SSL_IS_SERVER : MBEDTLS_SSL_IS_CLIENT;
-    tlsStatus = mbedtls_ssl_config_defaults(&tls->conf, endpoint, MBEDTLS_SSL_TRANSPORT_STREAM,
+    tlsStatus = mbedtls_ssl_config_defaults(&shared->conf, endpoint, MBEDTLS_SSL_TRANSPORT_STREAM,
                                             MBEDTLS_SSL_PRESET_DEFAULT);
     if(tlsStatus != 0) goto tlsError;
 
 #if MBEDTLS_VERSION_NUMBER < 0x04000000
-    mbedtls_ssl_conf_rng(&tls->conf, mbedtls_ctr_drbg_random, &tls->ctrDrbg);
+    mbedtls_ssl_conf_rng(&shared->conf, mbedtls_ctr_drbg_random, &shared->ctrDrbg);
 #endif
 
     if(!jsrIsNull(vm, 2)) {
-        tlsStatus = mbedtls_x509_crt_parse_file(&tls->caCert, jsrGetString(vm, 2));
+        tlsStatus = mbedtls_x509_crt_parse_file(&shared->caCert, jsrGetString(vm, 2));
         if(tlsStatus != 0) goto tlsError;
-        mbedtls_ssl_conf_ca_chain(&tls->conf, &tls->caCert, NULL);
-        mbedtls_ssl_conf_authmode(&tls->conf, MBEDTLS_SSL_VERIFY_REQUIRED);
+        mbedtls_ssl_conf_ca_chain(&shared->conf, &shared->caCert, NULL);
+        mbedtls_ssl_conf_authmode(&shared->conf, MBEDTLS_SSL_VERIFY_REQUIRED);
     } else {
-        mbedtls_ssl_conf_authmode(&tls->conf, MBEDTLS_SSL_VERIFY_NONE);
+        mbedtls_ssl_conf_authmode(&shared->conf, MBEDTLS_SSL_VERIFY_NONE);
     }
 
     if(hasCert && hasKey) {
-        tlsStatus = mbedtls_x509_crt_parse_file(&tls->ownCert, jsrGetString(vm, 3));
+        tlsStatus = mbedtls_x509_crt_parse_file(&shared->ownCert, jsrGetString(vm, 3));
         if(tlsStatus != 0) goto tlsError;
 #if MBEDTLS_VERSION_NUMBER < 0x04000000
-        tlsStatus = mbedtls_pk_parse_keyfile(&tls->pk, jsrGetString(vm, 4), NULL,
-                                             mbedtls_ctr_drbg_random, &tls->ctrDrbg);
+        tlsStatus = mbedtls_pk_parse_keyfile(&shared->pk, jsrGetString(vm, 4), NULL,
+                                             mbedtls_ctr_drbg_random, &shared->ctrDrbg);
 #else
-        tlsStatus = mbedtls_pk_parse_keyfile(&tls->pk, jsrGetString(vm, 4), NULL);
+        tlsStatus = mbedtls_pk_parse_keyfile(&shared->pk, jsrGetString(vm, 4), NULL);
 #endif
         if(tlsStatus != 0) goto tlsError;
 
-        tlsStatus = mbedtls_ssl_conf_own_cert(&tls->conf, &tls->ownCert, &tls->pk);
+        tlsStatus = mbedtls_ssl_conf_own_cert(&shared->conf, &shared->ownCert, &shared->pk);
         if(tlsStatus != 0) goto tlsError;
     }
 
-    tlsStatus = mbedtls_ssl_setup(&tls->ssl, &tls->conf);
+    tlsStatus = mbedtls_ssl_setup(&tls->ssl, &shared->conf);
     if(tlsStatus != 0) goto tlsError;
 
     mbedtls_ssl_set_bio(&tls->ssl, tls, sslSendCallback, sslRecvCallback, NULL);
@@ -1086,4 +1093,59 @@ tlsError:
     uv_close((uv_handle_t*)tls, NULL);
     TLSException_raise(vm, tlsStatus);
     return false;
+}
+
+// Fast path for connections accepted from a listening TLS handle: reuse the
+// listener's already-built TLSSharedCtx (parsed certs/key, configured RNG)
+// instead of re-parsing credentials and reseeding the RNG for every accepted
+// connection.
+//
+// slot 1: loop EventLoop
+// slot 2: parent TLS handle (the listener this connection was accepted from)
+bool uvTLSAccept(JStarVM* vm) {
+    uv_tls_t* parent = (uv_tls_t*)Handle_getHandle(vm, 2);
+    if(!parent) return false;
+
+    // The shared config's client/server role is fixed at mbedtls_ssl_config_defaults()
+    // time and inherited verbatim by every accepted connection. A parent built in
+    // client mode would otherwise fail with a confusing UV_EPROTO handshake error
+    // instead of pointing at the actual mistake.
+    if(mbedtls_ssl_conf_get_endpoint(&parent->shared->conf) != MBEDTLS_SSL_IS_SERVER) {
+        JSR_RAISE(vm, "InvalidArgException",
+                  "TLS accept() requires the listening handle to be constructed as a server");
+        return false;
+    }
+
+    uv_tls_t* tls = pushTLSHandle(vm);
+
+    tls->shared = parent->shared;
+    tls->shared->refCount++;
+
+    mbedtls_ssl_init(&tls->ssl);
+
+    tls->state = TLS_STATE_HANDSHAKING;
+    tls->handshakeCbId = -1;
+    tls->shutdownCbId = -1;
+    ringBufInit(&tls->cipherIn, TLS_CIPHER_IN_SIZE);
+    ringBufInit(&tls->cipherOut, TLS_CIPHER_OUT_SIZE);
+
+    uv_loop_t* loop = EventLoop_getUVLoop(vm, 1);
+    if(!loop) return false;
+    HandleMetadata* meta = tls->tcp.data;
+    int uvRes = uv_tcp_init(loop, &tls->tcp);
+    if(uvRes < 0) {
+        StatusException_raise(vm, uvRes);
+        return false;
+    }
+    uv_handle_set_data((uv_handle_t*)tls, meta);
+
+    int tlsStatus = mbedtls_ssl_setup(&tls->ssl, &tls->shared->conf);
+    if(tlsStatus != 0) {
+        uv_close((uv_handle_t*)tls, NULL);
+        TLSException_raise(vm, tlsStatus);
+        return false;
+    }
+
+    mbedtls_ssl_set_bio(&tls->ssl, tls, sslSendCallback, sslRecvCallback, NULL);
+    return true;
 }

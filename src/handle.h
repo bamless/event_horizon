@@ -14,9 +14,9 @@ typedef struct HandleMetadata {
 uv_handle_t* pushLibUVHandle(JStarVM* vm, size_t size);
 
 // class Handle
-#define M_HANDLE_LOOP        "_loop"
-#define M_HANDLE_HANDLE      "_handle"
-#define M_HANDLE_CALLBACKS   "_callbacks"
+#define M_HANDLE_LOOP         "_loop"
+#define M_HANDLE_HANDLE       "_handle"
+#define M_HANDLE_CALLBACKS    "_callbacks"
 #define M_HANDLE_PENDING_DATA "_pendingData"
 
 // Native methods

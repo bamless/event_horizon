@@ -19,5 +19,6 @@ bool TLS_startServerHandshake(JStarVM* vm);
 // end
 
 bool uvTLS(JStarVM* vm);
+bool uvTLSAccept(JStarVM* vm);
 
 #endif

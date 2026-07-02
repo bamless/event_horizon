@@ -3,6 +3,9 @@ import event_horizon.uv.stream for Stream
 
 // C native that allocates a uv_tcp_t, initialises mbedTLS, and wires up the memory BIO callbacks.
 static native uvTLS(loop, ca, cert, key, isServer)
+// C native used for accepted connections: allocates a uv_tcp_t and reuses the
+// listener's already-initialised mbedTLS config/certs/RNG instead of rebuilding them.
+static native uvTLSAccept(loop, parent)
 
 /// Raw TLS stream backed by mbedTLS over TCP.
 ///
@@ -18,13 +21,22 @@ class TLS is Stream
     ///   "key"        - path to own private key; required for servers
     ///   "serverName" - SNI hostname override for client connections
     ///
+    /// isServer selects the mbedTLS handshake role (server vs. client); it
+    /// must be true for any handle that will be bind()/listen()'d, since
+    /// accepted connections inherit this role from their listener and cannot
+    /// change it afterwards.
+    ///
     /// Raises InvalidArgException for incomplete certificate/key pairs and
     /// TLSException when mbedTLS cannot load credentials or initialize TLS.
-    construct(options=null, loop=null, _isServer=false)
+    construct(options=null, isServer=false, loop=null, _parent=null)
         var opts = options or {}
         this._options = opts
         loop = loop or uv.loop()
-        super(loop, uvTLS(loop, opts["ca"], opts["cert"], opts["key"], _isServer))
+        if _parent
+            super(loop, uvTLSAccept(loop, _parent))
+        else
+            super(loop, uvTLS(loop, opts["ca"], opts["cert"], opts["key"], isServer))
+        end
     end
 
     /// Listen for TLS clients.
@@ -80,7 +92,7 @@ class TLS is Stream
     native _startServerHandshake(callback)
 
     fun _accept()
-        var client = TLS(this._options, this._loop, true)
+        var client = TLS(this._options, true, this._loop, this)
         this._rawAccept(client.handle())
         return client
     end

@@ -23,7 +23,7 @@ class TLSStream is Stream
     construct(options=null, highWaterMark=null, loop=null, _tls=null)
         var opts = options or {}
         loop = loop or getEventLoop()
-        super(_tls or uv_tls.TLS(opts, loop), highWaterMark)
+        super(_tls or uv_tls.TLS(opts, false, loop), highWaterMark)
         this._options = opts
     end
 
@@ -103,7 +103,7 @@ class TLSListener is Listener
     construct(options=null, loop=null)
         var opts = options or {}
         loop = loop or getEventLoop()
-        super(uv_tls.TLS(opts, loop, true))
+        super(uv_tls.TLS(opts, true, loop))
         this._options = opts
     end
 
