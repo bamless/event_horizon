@@ -52,30 +52,43 @@ end
 
 // Parses a URL and returns a scheme, host, port and path
 fun parseUrl(url)
-    // Parse scheme, host, path from the URL
-    var scheme, rest = re.match(url, "^(http?)://(.*)$")
-    var host, path = re.match(rest, "^([^/:?#]*)(/?.*)$")
+    try
+        var scheme, rest = null, null
 
-    var port = DEFAULT_HTTP_PORT
-    if path.startsWith(":")
-        port, path = re.match(path, ":(%d+)(/?.*)")
-        try
-            port = Number(port)
-        except InvalidArgException e
-            io.stderr.writeln("Invalid port: '{0}'" % port)
+        var match = re.match(url, "^(.*)://(.*)$")
+        if match
+            scheme, rest = match
+        else
+            rest = url
         end
-    end
 
-    if host == null or host == ""
-        io.stderr.writeln("Cannot parse hostname from: {0}" % url)
+        var host, path = re.match(rest, "^([^/:?#]*)(/?.*)$")
+
+        var port = DEFAULT_HTTP_PORT
+        if path.startsWith(":")
+            var match = re.match(path, ":(%d+)(.*)")
+            if !match
+                io.stderr.writeln("Invalid url: '{0}'" % url)
+                sys.exit(1)
+            end
+            port = Number(match[0])
+            path = match[1]
+        end
+
+        if host == null or host == ""
+            io.stderr.writeln("Cannot parse hostname from: {0}" % url)
+            sys.exit(1)
+        end
+
+        if path == ""
+            path = "/"
+        end
+
+        return scheme, host, port, path
+    except Exception e
+        io.stderr.writeln("Invalid url: '{0}'" % url)
         sys.exit(1)
     end
-
-    if path == ""
-        path = "/"
-    end
-
-    return scheme, host, port, path
 end
 
 @async fun main()

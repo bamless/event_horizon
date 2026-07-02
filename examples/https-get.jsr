@@ -80,30 +80,43 @@ end
 
 // Parses a URL and returns a scheme, host, port and path
 fun parseUrl(url)
-    // Parse scheme, host, path from the URL
-    var scheme, rest = re.match(url, "^(https?)://(.*)$")
-    var host, path = re.match(rest, "^([^/:?#]*)(/?.*)$")
+    try
+        var port = DEFAULT_HTTPS_PORT
+        var scheme, rest = null, null
 
-    var port = DEFAULT_HTTPS_PORT
-    if path.startsWith(":")
-        port, path = re.match(path, ":(%d+)(.*)")
-        try
-            port = Number(port)
-        except Exception e
-            io.stderr.writeln("Invalid port: '{0}'" % port)
+        var match = re.match(url, "^(.*)://(.*)$")
+        if match
+            scheme, rest = match
+        else
+            rest = url
         end
-    end
 
-    if host == null or host == ""
-        io.stderr.writeln("Cannot parse hostname from: {0}" % url)
+        var host, path = re.match(rest, "^([^/:?#]*)(/?.*)$")
+
+        if path.startsWith(":")
+            var match = re.match(path, ":(%d+)(.*)")
+            if !match
+                io.stderr.writeln("Invalid url: '{0}'" % url)
+                sys.exit(1)
+            end
+            port = Number(match[0])
+            path = match[1]
+        end
+
+        if host == null or host == ""
+            io.stderr.writeln("Cannot parse hostname from: {0}" % url)
+            sys.exit(1)
+        end
+
+        if path == ""
+            path = "/"
+        end
+
+        return scheme, host, port, path
+    except Exception e
+        io.stderr.writeln("Invalid url: '{0}'" % url)
         sys.exit(1)
     end
-
-    if path == ""
-        path = "/"
-    end
-
-    return scheme, host, port, path
 end
 
 @async fun main()
@@ -118,7 +131,6 @@ end
     var caArg = argv[2] if #argv >= 3 else null
 
     var scheme, host, port, path = parseUrl(url)
-    print(scheme, host, port, path)
     if scheme and scheme != "https"
         io.stderr.writeln("Error: only https:// URLs are supported (got '{0}')" % scheme)
         sys.exit(1)
