@@ -185,22 +185,16 @@ static void closeLibuvLoop(void* data) {
     uv_loop_t* loop = data;
     LoopMetadata* metadata = loop->data;
     if(!metadata->closed) {
-        // TODO: this could print a warning when a user exits from an async
-        // program with `sys.exit`. This happens because, even if there are no
-        // open handles, at least one `Prepare` handle (for handling `callSoon`
-        // loop calls) is probably open at that point
-
         // If handles are still open their uv_handle_t memory may already have
         // been freed by the GC (handle userdatas are collected before the loop
         // userdata because they are allocated later). uv_loop_close walks the
         // handle queue and dereferences each handle's flags field, so calling
         // it here would be a use-after-free. Skip the close and accept the
         // resource leak instead.
-        if(metadata->openHandles > 0) {
-            fprintf(stderr, "warning: event loop GC'd with %d open handle(s).\n",
-                    metadata->openHandles);
-        } else {
+        if(!metadata->openHandles) {
             uv_loop_close(loop);
+        } else {
+            // TODO: should we warn about never-closed handles?
         }
     }
     free(metadata);

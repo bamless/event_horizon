@@ -9,17 +9,17 @@ import event_horizon.uv.timer for Timer
 static var eventLoops = Registry()
 static var runningLoop = null
 
-static fun _enterRunningEventLoop(loop)
+static fun enterRunningEventLoop(loop)
     var previous = runningLoop
     runningLoop = loop
     return previous
 end
 
-static fun _leaveRunningEventLoop(previous)
+static fun leaveRunningEventLoop(previous)
     runningLoop = previous
 end
 
-static var _RunMode = Enum{
+static var RunMode = Enum{
     .DEFAULT : 0,
     .ONCE    : 1,
     .NOWAIT  : 2
@@ -50,7 +50,7 @@ class EventLoop
 
     /// Run until stop() is called or there are no active handles left.
     fun runForever()
-        return this._runLoop(_RunMode.DEFAULT)
+        return this._runLoop(RunMode.DEFAULT)
     end
 
     /// Request that the loop stop soon.
@@ -190,6 +190,10 @@ class EventLoop
         return fut.result()
     end
 
+    fun __string__()
+        return "<EventLoop {0}>" % this._id
+    end
+
     // Called when the main future is done. If all tasks have already finished,
     // stop immediately, otherwise set the flag so the last task's done callback
     // calls stop().
@@ -206,12 +210,11 @@ class EventLoop
             raise EventHorizonException("event loop is closed")
         end
 
-        var previous = _enterRunningEventLoop(this)
-
+        var previous = enterRunningEventLoop(this)
         try
             return this._run(mode)
         ensure
-            _leaveRunningEventLoop(previous)
+            leaveRunningEventLoop(previous)
         end
     end
 
@@ -255,9 +258,9 @@ class EventLoop
         end)
     end
 
-    native _run(mode=0)    // Run libuv's loop with the given mode
-    native _alive()        // Return whether the loop has active handles or requests.
-    native _walk(callback) // Visit active handles with callback(handle).
+    native _run(mode=0)
+    native _alive()
+    native _walk(callback)
     native _init()
 end
 
