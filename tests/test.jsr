@@ -1,8 +1,8 @@
 import io
 import sys
 
-static var tests = []
-static var skip = {}
+static var tests    = []
+static var skipTest = {}
 
 fun test(fn)
     tests.add(fn)
@@ -10,7 +10,7 @@ fun test(fn)
 end
 
 fun skip(fn)
-    skip[fn] = true
+    skipTest[fn] = true
 end
 
 fun run()
@@ -23,7 +23,7 @@ fun run()
         io.stdout.write("[{0}%] Running test {1}() " % (std.int((idx + 1) / #tests * 100), fn.getName()))
         io.stdout.flush()
 
-        if skip[fn]
+        if skipTest[fn]
             print("[SKIPPED]")
             continue
         end
@@ -43,7 +43,7 @@ fun run()
     print("")
     print("Tests done")
     print("Passed:", passed)
-    print("Failed:", #tests - #skip - passed)
+    print("Failed:", #tests - #skipTest - passed)
 
     sys.exit(0 if passed == #tests else 1)
 end

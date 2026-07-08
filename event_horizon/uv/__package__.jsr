@@ -2,9 +2,9 @@ import event_horizon.errors as _
 import event_horizon.uv.event_loop for EventLoop
 
 // The global event loop
-static var loop = EventLoop()
+static var eventLoop = EventLoop()
 
 /// Return the process-global EventLoop used by default handles.
 fun loop()
-    return loop
+    return eventLoop
 end
