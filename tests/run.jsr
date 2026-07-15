@@ -2,31 +2,31 @@
 
 import test
 
-import utils.ip
+import utils.test_ip
 
-import data_structures.deque
-import data_structures.stream_buffer
+import data_structures.test_deque
+import data_structures.test_stream_buffer
 
-import uv.loop
-import uv.handle
-import uv.idle
-import uv.prepare
-import uv.call_soon
-import uv.stream
-import uv.tcp
-import uv.udp
-import uv.timer
-import uv.dns
-import uv.pipe
-import uv.tls
+import uv.test_loop
+import uv.test_handle
+import uv.test_idle
+import uv.test_prepare
+import uv.test_call_soon
+import uv.test_stream
+import uv.test_tcp
+import uv.test_udp
+import uv.test_timer
+import uv.test_dns
+import uv.test_pipe
+import uv.test_tls
 
-import evh.future_task
-import evh.queue
-import evh.tcp
-import evh.pipe
-import evh.udp
-import evh.sleep
-import evh.dns
-import evh.tls
+import evh.test_future_task
+import evh.test_queue
+import evh.test_tcp
+import evh.test_pipe
+import evh.test_udp
+import evh.test_sleep
+import evh.test_dns
+import evh.test_tls
 
 test.run()
