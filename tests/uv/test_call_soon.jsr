@@ -76,8 +76,7 @@ end
 
 @test
 fun callSoonExceptionSurfaces()
-    // An exception thrown inside a callSoon callback must surface as a
-    // LoopExecutionException after run() — not silently swallowed.
+    // This should surface as a LoopExecutionException after `run()`
     uv.loop().callSoon(fun()
         raise Exception("boom")
     end)

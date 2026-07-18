@@ -1,7 +1,7 @@
-# Standard FIND_PACKAGE module for mbedTLS, sets the following variables:
+# Try to find mbedTLS on the system, sets the following variables:
 #   - MBEDTLS_FOUND
 #   - MBEDTLS_INCLUDE_DIRS (only if MBEDTLS_FOUND)
-#   - MBEDTLS_LIBRARIES    (only if MBEDTLS_FOUND) — all three components
+#   - MBEDTLS_LIBRARIES    (only if MBEDTLS_FOUND)
 
 # Try to find the primary header
 FIND_PATH(MBEDTLS_INCLUDE_DIR NAMES mbedtls/ssl.h)
