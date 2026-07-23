@@ -1,5 +1,6 @@
 #include "stream_buffer.h"
 
+#include <jstar/jstar.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -17,11 +18,8 @@ static JStarSymbol* sym_push;
 static const char* findBytes(const char* hay, size_t haySz, const char* needle, size_t needleSz) {
     if(needleSz == 0) return hay;
     if(haySz < needleSz) return NULL;
-    if(needleSz == 1) return (const char*)memchr(hay, (unsigned char)needle[0], haySz);
-    for(size_t i = 0; i <= haySz - needleSz; i++) {
-        if(memcmp(hay + i, needle, needleSz) == 0) return hay + i;
-    }
-    return NULL;
+    if(needleSz == 1) return memchr(hay, (unsigned char)needle[0], haySz);
+    return memmem(hay, haySz, needle, needleSz);
 }
 
 static StreamBufState* getState(JStarVM* vm, int self) {
@@ -101,7 +99,7 @@ static bool findSepEnd(JStarVM* vm, int dequeSlot, StreamBufState* state, const 
 
     for(size_t i = 0;; i++) {
         jsrPushValue(vm, dequeSlot);
-        jsrPushNumber(vm, (double)i);
+        jsrPushNumber(vm, i);
         if(!jsrCallMethodCached(vm, "peekFront", 1, sym_peek)) return false;
 
         if(jsrIsNull(vm, -1)) {
@@ -265,7 +263,7 @@ bool StreamBuffer_findSepEnd(JStarVM* vm) {
     if(sepEnd < 0) {
         jsrPushNull(vm);
     } else {
-        jsrPushNumber(vm, (double)sepEnd);
+        jsrPushNumber(vm, sepEnd);
     }
     return true;
 }
