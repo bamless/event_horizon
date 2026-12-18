@@ -10,7 +10,7 @@ class Coroutine
         return this.fn.bind(this.receiver)(...this.args)
     end
 
-    fun __string__()
+    fun ##()
         return "<Coroutine {0}()>" % this.fn.getName()
     end
 end

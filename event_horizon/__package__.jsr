@@ -192,7 +192,7 @@ class WaitOutcome
         this.value = value
     end
 
-    fun __string__()
+    fun ##()
         var value = '"{0}"' % this.value.escaped() if this.value is String else this.value
         return "<WaitOutcome .state={0} .value={1}>" % (WaitOutcomeState.name(this.state), value)
     end

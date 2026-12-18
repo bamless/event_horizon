@@ -190,7 +190,7 @@ class EventLoop
         return fut.result()
     end
 
-    fun __string__()
+    fun ##()
         return "<EventLoop {0}>" % this._id
     end
 

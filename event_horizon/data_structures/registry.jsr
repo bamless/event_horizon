@@ -44,7 +44,7 @@ class Registry
         return oldVal
     end
 
-    fun __len__()
+    fun #()
         return this._size
     end
 end

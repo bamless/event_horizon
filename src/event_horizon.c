@@ -59,7 +59,7 @@ static JStarNativeReg registry[] = {
     JSR_REGMETH(StreamBuffer, drainN, StreamBuffer_drainN)
     JSR_REGMETH(StreamBuffer, findSepEnd, StreamBuffer_findSepEnd)
     JSR_REGMETH(StreamBuffer, drainAll, StreamBuffer_drainAll)
-    JSR_REGMETH(StreamBuffer, __len__, StreamBuffer_len)
+    JSR_REGMETH(StreamBuffer, #, StreamBuffer_len)
 
     JSR_REGMETH(TCP, connect, TCP_connect)
     JSR_REGMETH(TCP, bind, TCP_bind)

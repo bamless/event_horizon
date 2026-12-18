@@ -74,11 +74,11 @@ class Deque is iter.Iterable
         end
     end
 
-    fun __len__()
+    fun #()
         return this._size
     end
 
-    fun __string__()
+    fun ##()
         return "Deque({0})" % this.collect(Tuple).join(", ")
     end
 

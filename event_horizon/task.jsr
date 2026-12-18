@@ -176,7 +176,7 @@ class Task is Future
         return this._cancelling
     end
 
-    fun __string__()
+    fun ##()
         return "<Task '{0}'>" % (this._coro)
     end
 end

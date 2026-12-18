@@ -157,7 +157,7 @@ class Queue
     end
 
     /// Return the number of queued items.
-    fun __len__()
+    fun #()
         return #this._queue
     end
 

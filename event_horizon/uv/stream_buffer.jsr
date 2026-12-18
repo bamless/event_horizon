@@ -11,6 +11,6 @@ class StreamBuffer
     native drainN(n)
     native findSepEnd(sep)
     native drainAll()
-    native __len__()
+    native #()
     native _init()
 end
